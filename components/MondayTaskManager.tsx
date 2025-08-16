@@ -8,6 +8,18 @@ import { Checkbox } from './ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from './ui/dropdown-menu';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from './ui/dialog';
+
+const BusinessDaysInfo = ({ startDate, endDate }) => {
+  const { days, hours } = calculateBusinessDaysAndHours(startDate, endDate);
+  return (
+    <div className="flex flex-col text-xs">
+      <span><b>{days}</b> dias úteis</span>
+      <span><b>{hours}</b> horas</span>
+    </div>
+  );
+};
+
+// Componente para exibir os dias úteis e horas
 import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -41,12 +53,39 @@ interface Project {
   createdAt: string;
   updatedAt: string;
 }
+function calculateBusinessDaysAndHours(startDate, endDate) {
+  if (!startDate || !endDate) return { days: '-', hours: '-' };
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return { days: '-', hours: '-' };
+  let count = 0;
+  let hours = 0;
+  let current = new Date(start);
+  while (current <= end) {
+    const day = current.getDay();
+    if (day !== 0 && day !== 6) { // 0 = domingo, 6 = sábado
+      count++;
+      hours += 8; // Considerando 8h úteis por dia
+    }
+    current.setDate(current.getDate() + 1);
+  }
+  return { days: count, hours };
+}
+
+function formatDateRange(startDate: string, endDate: string) {
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  const months = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const fmt = (d: Date) => `${months[d.getMonth()]} ${d.getDate()}`;
+  if (start.toDateString() === end.toDateString()) return fmt(start);
+  return `${fmt(start)} - ${fmt(end)}`;
+}
 
 // Interface da tarefa com subtarefas
 interface Task {
   id: string;
   name: string;
-  status: 'todo' | 'doing' | 'done';
+  status: 'todo' | 'doing' | 'done' | 'blocked';
   priority: 'low' | 'medium' | 'high';
   assignee?: string;
   dueDate?: string;
@@ -61,6 +100,7 @@ interface Task {
     startDate: string;
     endDate: string;
   }; // Cronograma da tarefa
+  blockedReason?: string;
 }
 
 interface TaskGroup {
@@ -82,20 +122,20 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
 }) => {
   // Dados iniciais das tarefas com subtarefas
   const getInitialGroups = (projectId: string): TaskGroup[] => {
-    const baseGroups = [
+    const baseGroups: TaskGroup[] = [
       {
         id: 'group-1',
         name: 'Sprint Atual',
         color: project.color,
         collapsed: false,
-        tasks: []
+        tasks: [] as Task[]
       },
       {
         id: 'group-2',
         name: 'Backlog',
         color: '#6366f1',
         collapsed: false,
-        tasks: []
+        tasks: [] as Task[]
       }
     ];
 
@@ -116,6 +156,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
       
       const formatDate = (date: Date) => date.toISOString().split('T')[0];
 
+
       baseGroups[0].tasks = [
         {
           id: 'task-1',
@@ -130,7 +171,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
           expanded: true,
           level: 0,
           schedule: {
-            startDate: formatDate(weekAgo), // Iniciou há 1 semana, termina na próxima semana (progresso ~50%)
+            startDate: formatDate(weekAgo),
             endDate: formatDate(nextWeek)
           },
           subtasks: [
@@ -148,7 +189,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               expanded: false,
               level: 1,
               schedule: {
-                startDate: formatDate(twoWeeksAgo), // Já finalizada (100%)
+                startDate: formatDate(twoWeeksAgo),
                 endDate: formatDate(weekAgo)
               },
               subtasks: []
@@ -167,7 +208,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               expanded: false,
               level: 1,
               schedule: {
-                startDate: formatDate(yesterday), // Iniciou ontem, termina em 3 dias (progresso ~25%)
+                startDate: formatDate(yesterday),
                 endDate: formatDate(new Date(today.getTime() + 3 * 24 * 60 * 60 * 1000))
               },
               subtasks: []
@@ -186,7 +227,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               expanded: false,
               level: 1,
               schedule: {
-                startDate: formatDate(new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000)), // Inicia em 2 dias (0%)
+                startDate: formatDate(new Date(today.getTime() + 2 * 24 * 60 * 60 * 1000)),
                 endDate: formatDate(nextWeek)
               },
               subtasks: []
@@ -195,18 +236,18 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
         },
         {
           id: 'task-2',
-          name: 'Integração com gateway de pagamento',
+          name: 'Integração de pagamentos',
           status: 'todo',
           priority: 'high',
-          assignee: 'Maria Santos',
-          dueDate: '2024-12-25',
-          description: 'Integração completa com múltiplos gateways de pagamento incluindo Stripe, PagSeguro, PayPal e PIX, com implementação de webhook para confirmação de pagamentos, sistema de retry para falhas e logs detalhados para auditoria.',
+          assignee: undefined,
+          dueDate: undefined,
+          description: 'Implementar integração completa de pagamentos com Stripe, incluindo testes e configuração de métodos de pagamento.',
           groupId: 'group-1',
           completed: false,
           expanded: false,
           level: 0,
           schedule: {
-            startDate: formatDate(new Date(today.getTime() + 5 * 24 * 60 * 60 * 1000)), // Inicia em 5 dias (0%)
+            startDate: formatDate(new Date(today.getTime() + 5 * 24 * 60 * 60 * 1000)),
             endDate: formatDate(nextMonth)
           },
           subtasks: [
@@ -224,7 +265,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               expanded: false,
               level: 1,
               schedule: {
-                startDate: formatDate(new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)), // Inicia em 1 semana (0%)
+                startDate: formatDate(new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)),
                 endDate: formatDate(new Date(today.getTime() + 14 * 24 * 60 * 60 * 1000))
               },
               subtasks: []
@@ -243,7 +284,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               expanded: false,
               level: 1,
               schedule: {
-                startDate: formatDate(new Date(today.getTime() + 15 * 24 * 60 * 60 * 1000)), // Inicia em ~2 semanas (0%)
+                startDate: formatDate(new Date(today.getTime() + 15 * 24 * 60 * 60 * 1000)),
                 endDate: formatDate(new Date(today.getTime() + 21 * 24 * 60 * 60 * 1000))
               },
               subtasks: []
@@ -251,7 +292,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
           ]
         }
       ];
-      
+
       baseGroups[1].tasks = [
         {
           id: 'task-3',
@@ -266,7 +307,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
           expanded: false,
           level: 0,
           schedule: {
-            startDate: formatDate(twoWeeksAgo), // Iniciou há 2 semanas, termina próximo mês (progresso ~30%)
+            startDate: formatDate(twoWeeksAgo),
             endDate: formatDate(nextMonth)
           },
           subtasks: []
@@ -284,16 +325,35 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
   // Modal states
   const [isAddGroupModalOpen, setIsAddGroupModalOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+  const [isBlockModalOpen, setIsBlockModalOpen] = useState(false);
+  const [blockReason, setBlockReason] = useState('');
+  const [targetTaskIdForBlock, setTargetTaskIdForBlock] = useState<string | null>(null);
+  const [isViewBlockModalOpen, setIsViewBlockModalOpen] = useState(false);
+  const [viewBlockReason, setViewBlockReason] = useState('');
+  const [viewingTaskId, setViewingTaskId] = useState<string | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [newGroupName, setNewGroupName] = useState('');
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
+  const [newGroupColor, setNewGroupColor] = useState<string>(project.color || '#6366f1');
   const [isCreatingSubtask, setIsCreatingSubtask] = useState(false);
   const [parentTaskForSubtask, setParentTaskForSubtask] = useState<string | null>(null);
   
   // Form states
-  const [taskForm, setTaskForm] = useState({
+  const [taskForm, setTaskForm] = useState<{
+    name: string;
+  status: 'todo' | 'doing' | 'done' | 'blocked';
+    priority: 'low' | 'medium' | 'high';
+    assignee: string;
+    dueDate: string;
+    description: string;
+    groupId: string;
+    scheduleStartDate: string;
+    scheduleEndDate: string;
+  blockedReason?: string;
+  }>({
     name: '',
-    status: 'todo' as const,
-    priority: 'medium' as const,
+    status: 'todo',
+    priority: 'medium',
     assignee: '',
     dueDate: '',
     description: '',
@@ -449,23 +509,50 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
   // Handlers (atualizados para lidar com subtarefas)
   const handleAddGroup = useCallback(() => {
     if (!newGroupName.trim()) return;
-    
+
+    if (editingGroupId) {
+      // Editar grupo existente
+      setGroups(prev => prev.map(g => g.id === editingGroupId ? { ...g, name: newGroupName, color: newGroupColor } : g));
+      setEditingGroupId(null);
+      setNewGroupName('');
+      setNewGroupColor(project.color || '#6366f1');
+      setIsAddGroupModalOpen(false);
+      return;
+    }
+
     const newGroup: TaskGroup = {
       id: `group-${Date.now()}`,
       name: newGroupName,
-      color: '#' + Math.floor(Math.random()*16777215).toString(16),
+      color: newGroupColor || (project.color || '#6366f1'),
       collapsed: false,
       tasks: []
     };
-    
-    setGroups(prev => [...prev, newGroup]);
-    setNewGroupName('');
-    setIsAddGroupModalOpen(false);
-  }, [newGroupName]);
+
+  setGroups(prev => [...prev, newGroup]);
+  setNewGroupName('');
+  setNewGroupColor(project.color || '#6366f1');
+  setIsAddGroupModalOpen(false);
+  }, [newGroupName, editingGroupId, newGroupColor, project]);
+
+  const handleOpenEditGroup = useCallback((groupId: string) => {
+    const group = groups.find(g => g.id === groupId);
+    if (!group) return;
+    setEditingGroupId(groupId);
+  setNewGroupName(group.name);
+  setNewGroupColor(group.color || project.color || '#6366f1');
+    setIsAddGroupModalOpen(true);
+  }, [groups]);
 
   const handleDeleteGroup = useCallback((groupId: string) => {
     setGroups(prev => prev.filter(g => g.id !== groupId));
   }, []);
+
+  const handleOpenNewGroup = useCallback(() => {
+    setEditingGroupId(null);
+    setNewGroupName('');
+    setNewGroupColor(project.color || '#6366f1');
+    setIsAddGroupModalOpen(true);
+  }, [project]);
 
   const handleToggleGroup = useCallback((groupId: string) => {
     setGroups(prev => prev.map(g => 
@@ -500,8 +587,9 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
       dueDate: task.dueDate || '',
       description: task.description || '',
       groupId: task.groupId,
-      scheduleStartDate: task.schedule?.startDate || '',
-      scheduleEndDate: task.schedule?.endDate || ''
+  scheduleStartDate: task.schedule?.startDate || '',
+  scheduleEndDate: task.schedule?.endDate || '',
+  blockedReason: task.blockedReason || ''
     });
     setEditingTask(task);
     setIsCreatingSubtask(false);
@@ -526,8 +614,9 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
       subtasks: editingTask?.subtasks || [],
       expanded: editingTask?.expanded || false,
       level: isCreatingSubtask ? 1 : (editingTask?.level || 0),
-      // Adicionar cronograma se as datas foram fornecidas
-      schedule: (taskForm.scheduleStartDate && taskForm.scheduleEndDate) ? {
+  // Adicionar cronograma se as datas foram fornecidas
+  blockedReason: taskForm.blockedReason,
+  schedule: (taskForm.scheduleStartDate && taskForm.scheduleEndDate) ? {
         startDate: taskForm.scheduleStartDate,
         endDate: taskForm.scheduleEndDate
       } : editingTask?.schedule
@@ -609,6 +698,14 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
   }, []);
 
   const handleTaskStatusChange = useCallback((taskId: string, newStatus: Task['status']) => {
+    // If changing to blocked, open justification modal instead of directly setting
+    if (newStatus === 'blocked') {
+      setTargetTaskIdForBlock(taskId);
+      setBlockReason('');
+      setIsBlockModalOpen(true);
+      return;
+    }
+
     setGroups(prev => prev.map(group => {
       const updateTask = (tasks: Task[]): Task[] => {
         return tasks.map(task => {
@@ -629,6 +726,49 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
     }));
   }, []);
 
+  const confirmBlockTask = useCallback(() => {
+    if (!targetTaskIdForBlock) return;
+    setGroups(prev => prev.map(group => {
+      const updateTask = (tasks: Task[]): Task[] => {
+        return tasks.map(task => {
+          if (task.id === targetTaskIdForBlock) {
+            return { ...task, status: 'blocked', blockedReason: blockReason, completed: false };
+          }
+          return { ...task, subtasks: updateTask(task.subtasks) };
+        });
+      };
+      return { ...group, tasks: updateTask(group.tasks) };
+    }));
+    setIsBlockModalOpen(false);
+    setTargetTaskIdForBlock(null);
+    setBlockReason('');
+  }, [targetTaskIdForBlock, blockReason]);
+
+  const handleOpenViewBlock = useCallback((taskId: string) => {
+    const task = findTaskById(taskId);
+    if (!task) return;
+    setViewingTaskId(taskId);
+    setViewBlockReason(task.blockedReason || '');
+    setIsViewBlockModalOpen(true);
+  }, [findTaskById]);
+
+  const handleUnblockTask = useCallback((taskId: string) => {
+    setGroups(prev => prev.map(group => {
+      const updateTask = (tasks: Task[]): Task[] => {
+        return tasks.map(task => {
+          if (task.id === taskId) {
+            return { ...task, status: 'todo', blockedReason: undefined };
+          }
+          return { ...task, subtasks: updateTask(task.subtasks) };
+        });
+      };
+      return { ...group, tasks: updateTask(group.tasks) };
+    }));
+    setIsViewBlockModalOpen(false);
+    setViewingTaskId(null);
+    setViewBlockReason('');
+  }, []);
+
   const handleSelectTask = useCallback((taskId: string) => {
     setSelectedTasks(prev => 
       prev.includes(taskId)
@@ -641,7 +781,8 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
     switch (status) {
       case 'todo': return 'bg-gray-100 text-gray-800';
       case 'doing': return 'bg-blue-100 text-blue-800';
-      case 'done': return 'bg-green-100 text-green-800';
+  case 'done': return 'bg-green-100 text-green-800';
+  case 'blocked': return 'bg-red-100 text-red-800';
       default: return 'bg-gray-100 text-gray-800';
     }
   };
@@ -1152,13 +1293,13 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
             {project.description}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
           {selectedTasks.length > 0 && (
             <Badge variant="secondary" className="mr-2">
               {selectedTasks.length} selecionadas
             </Badge>
           )}
-          <Button variant="outline" onClick={() => setIsAddGroupModalOpen(true)}>
+          <Button variant="outline" onClick={handleOpenNewGroup}>
             <FolderPlus className="h-4 w-4 mr-2" />
             Novo Grupo
           </Button>
@@ -1259,9 +1400,9 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
         {filteredGroups.map((group) => (
           <Card key={group.id} className="overflow-hidden">
             <CardHeader 
-              className="pb-3"
-              style={{ borderTopColor: group.color, borderTopWidth: '4px' }}
-            >
+                  className="pb-3"
+                  style={{ borderTopColor: (editingGroupId === group.id ? newGroupColor : group.color), borderTopWidth: '4px' }}
+                >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <Button
@@ -1275,7 +1416,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                   
                   <div 
                     className="w-4 h-4 rounded-full"
-                    style={{ backgroundColor: group.color }}
+                    style={{ backgroundColor: (editingGroupId === group.id ? newGroupColor : group.color) }}
                   />
                   
                   <CardTitle className="text-lg">{group.name}</CardTitle>
@@ -1302,7 +1443,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleOpenEditGroup(group.id)}>
                         <Edit className="mr-2 h-4 w-4" />
                         Editar Grupo
                       </DropdownMenuItem>
@@ -1326,15 +1467,16 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                   <Table className="w-full table-fixed">
                     <TableHeader>
                       <TableRow className="border-b">
-                        <TableHead className="w-8 border-r sticky left-0 bg-background z-10"></TableHead>
-                        <TableHead className="w-8 border-r"></TableHead>
-                        <TableHead className="w-64 border-r sticky left-16 bg-background z-10">Tarefa</TableHead>
-                        <TableHead className="w-20 border-r">Status</TableHead>
-                        <TableHead className="w-20 border-r">Prioridade</TableHead>
-                        <TableHead className="w-32 border-r">Responsável</TableHead>
-                        <TableHead className="w-32 border-r">Cronograma</TableHead>
-                        <TableHead className="w-80 border-r">Descrição</TableHead>
-                        <TableHead className="w-16">Ações</TableHead>
+                        <TableHead className="w-12 px-4 border-r sticky left-0 bg-background z-10"></TableHead>
+                        <TableHead className="w-12 px-4 border-r sticky left-12 bg-background z-10"></TableHead>
+                        <TableHead className="w-72 px-6 border-r sticky left-24 bg-background z-10">Tarefa</TableHead>
+                        <TableHead className="w-48 px-6 border-r">Status</TableHead>
+                        <TableHead className="w-32 px-4 border-r">Prioridade</TableHead>
+                        <TableHead className="w-40 px-4 border-r">Responsável</TableHead>
+                        <TableHead className="w-40 px-4 border-r">Cronograma</TableHead>
+                        <TableHead className="w-48 px-4 border-r">Dias Úteis</TableHead>
+                        <TableHead className="w-96 px-6 border-r">Descrição</TableHead>
+                        <TableHead className="w-20 px-4">Ações</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1354,7 +1496,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                           </TableCell>
                           
                           {/* Expansão */}
-                          <TableCell className="border-r p-2">
+                          <TableCell className="border-r p-2 sticky left-12 bg-background z-10">
                             {task.subtasks.length > 0 && (
                               <Button
                                 variant="ghost"
@@ -1372,7 +1514,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                           </TableCell>
                           
                           {/* Nome da tarefa com indentação */}
-                          <TableCell className="border-r p-2 sticky left-16 bg-background z-10">
+                          <TableCell className="border-r p-2 sticky left-24 bg-background z-10">
                             <div 
                               className="flex items-center gap-2"
                               style={{ paddingLeft: `${task.level * 20}px` }}
@@ -1388,34 +1530,55 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                           </TableCell>
                           
                           {/* Status */}
-                          <TableCell className="border-r p-2">
-                            <Select
-                              value={task.status}
-                              onValueChange={(value: Task['status']) => 
-                                handleTaskStatusChange(task.id, value)
-                              }
-                            >
-                              <SelectTrigger className="h-8">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="todo">
-                                  <Badge className={getStatusColor('todo')}>
-                                    A Fazer
-                                  </Badge>
-                                </SelectItem>
-                                <SelectItem value="doing">
-                                  <Badge className={getStatusColor('doing')}>
-                                    Fazendo
-                                  </Badge>
-                                </SelectItem>
-                                <SelectItem value="done">
-                                  <Badge className={getStatusColor('done')}>
-                                    Feito
-                                  </Badge>
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
+                          <TableCell className="border-r p-2 relative overflow-hidden">
+                            <div className="flex items-center gap-2 whitespace-nowrap pr-10">
+                              <Select
+                                value={task.status}
+                                onValueChange={(value: Task['status']) => 
+                                  handleTaskStatusChange(task.id, value)
+                                }
+                              >
+                                <SelectTrigger className="h-8 min-w-[120px] flex-shrink-0">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="todo">
+                                    <Badge className={getStatusColor('todo')}>
+                                      A Fazer
+                                    </Badge>
+                                  </SelectItem>
+                                  <SelectItem value="doing">
+                                    <Badge className={getStatusColor('doing')}>
+                                      Fazendo
+                                    </Badge>
+                                  </SelectItem>
+                                  <SelectItem value="done">
+                                    <Badge className={getStatusColor('done')}>
+                                      Feito
+                                    </Badge>
+                                  </SelectItem>
+                                  <SelectItem value="blocked">
+                                    <Badge className={getStatusColor('blocked')}>Bloqueado</Badge>
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            {task.status === 'blocked' && (
+                              <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button variant="ghost" size="sm" onClick={() => handleOpenViewBlock(task.id)}>
+                                        <Eye className="h-4 w-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs">
+                                      {task.blockedReason && task.blockedReason.length > 140 ? task.blockedReason.slice(0,140) + '...' : (task.blockedReason || 'Ver justificativa')}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
+                              </div>
+                            )}
                           </TableCell>
                           
                           {/* Prioridade */}
@@ -1425,51 +1588,42 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                                task.priority === 'medium' ? 'Média' : 'Alta'}
                             </Badge>
                           </TableCell>
-                          
                           {/* Responsável */}
                           <TableCell className="border-r p-2">
-                            <span className="text-sm truncate">
-                              {task.assignee || '-'}
-                            </span>
+                            {task.assignee || '-'}
                           </TableCell>
-                          
                           {/* Cronograma */}
                           <TableCell className="border-r p-2">
-                            <TaskSchedule task={task} />
+                            {task.schedule ? (
+                              <TaskSchedule task={task} />
+                            ) : <span className="text-muted-foreground">-</span>}
                           </TableCell>
-                          
-                          {/* Descrição com width limitado */}
+                          {/* Dias Úteis */}
                           <TableCell className="border-r p-2">
-                            <div className="w-80 max-w-80">
-                              <TaskDescription description={task.description} taskName={task.name} />
-                            </div>
+                            {task.schedule ? (
+                              <BusinessDaysInfo startDate={task.schedule.startDate} endDate={task.schedule.endDate} />
+                            ) : <span className="text-muted-foreground">-</span>}
                           </TableCell>
-                          
+                          {/* Descrição */}
+                          <TableCell className="border-r p-2">
+                            <TaskDescription description={task.description} taskName={task.name} />
+                          </TableCell>
                           {/* Ações */}
                           <TableCell className="p-2">
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
-                                  <MoreHorizontal className="h-3 w-3" />
+                                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                  <MoreHorizontal className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={() => handleEditTask(task)}>
-                                  <Edit className="h-4 w-4 mr-2" />
+                                  <Edit className="mr-2 h-4 w-4" />
                                   Editar
                                 </DropdownMenuItem>
-                                {task.level === 0 && (
-                                  <DropdownMenuItem onClick={() => handleAddSubtask(task.id)}>
-                                    <Plus className="h-4 w-4 mr-2" />
-                                    Adicionar Subtarefa
-                                  </DropdownMenuItem>
-                                )}
                                 <DropdownMenuSeparator />
-                                <DropdownMenuItem 
-                                  onClick={() => handleDeleteTask(task.id)}
-                                  className="text-destructive"
-                                >
-                                  <Trash2 className="h-4 w-4 mr-2" />
+                                <DropdownMenuItem onClick={() => handleDeleteTask(task.id)} className="text-destructive">
+                                  <Trash2 className="mr-2 h-4 w-4" />
                                   Excluir
                                 </DropdownMenuItem>
                               </DropdownMenuContent>
@@ -1477,6 +1631,53 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                           </TableCell>
                         </TableRow>
                       ))}
+                        {/* Linha de resumo do grupo */}
+                        {(() => {
+                          const visibleTasks = flattenTasks(group.tasks).filter(t => t.schedule && t.schedule.startDate && t.schedule.endDate);
+                          if (visibleTasks.length === 0) return null;
+
+                          // menor data de início e maior data de fim
+                          const minStart = visibleTasks.reduce((acc, t) => {
+                            const d = new Date(t.schedule!.startDate);
+                            return acc && new Date(acc) < d ? acc : t.schedule!.startDate;
+                          }, visibleTasks[0].schedule!.startDate);
+
+                          const maxEnd = visibleTasks.reduce((acc, t) => {
+                            const d = new Date(t.schedule!.endDate);
+                            return acc && new Date(acc) > d ? acc : t.schedule!.endDate;
+                          }, visibleTasks[0].schedule!.endDate);
+
+                          // Somar horas/dias por tarefa
+                          let totalDays = 0;
+                          let totalHours = 0;
+                          visibleTasks.forEach(t => {
+                            const { days, hours } = calculateBusinessDaysAndHours(t.schedule!.startDate, t.schedule!.endDate);
+                            if (typeof days === 'number') totalDays += days;
+                            if (typeof hours === 'number') totalHours += hours;
+                          });
+
+                          return (
+                            <TableRow className="bg-muted/10">
+                              <TableCell className="border-r p-2" />
+                              <TableCell className="border-r p-2" />
+                              <TableCell className="border-r p-2">Resumo</TableCell>
+                              <TableCell className="border-r p-2" />
+                              <TableCell className="border-r p-2" />
+                              <TableCell className="border-r p-2" />
+                              <TableCell className="border-r p-2">
+                                <div className="text-sm font-medium">{formatDateRange(minStart, maxEnd)}</div>
+                              </TableCell>
+                              <TableCell className="border-r p-2">
+                                <div className="flex flex-col text-xs">
+                                  <span><b>{totalDays}</b> dias úteis</span>
+                                  <span><b>{totalHours}</b> horas</span>
+                                </div>
+                              </TableCell>
+                              <TableCell className="border-r p-2" />
+                              <TableCell className="p-2" />
+                            </TableRow>
+                          );
+                        })()}
                     </TableBody>
                   </Table>
                 </div>
@@ -1493,7 +1694,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               <p className="text-muted-foreground text-sm mb-4">
                 Crie seu primeiro grupo para começar a organizar as tarefas do projeto
               </p>
-              <Button onClick={() => setIsAddGroupModalOpen(true)}>
+              <Button onClick={handleOpenNewGroup}>
                 <Plus className="h-4 w-4 mr-2" />
                 Criar Primeiro Grupo
               </Button>
@@ -1506,7 +1707,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
       <Dialog open={isAddGroupModalOpen} onOpenChange={setIsAddGroupModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Adicionar Novo Grupo</DialogTitle>
+            <DialogTitle>{editingGroupId ? 'Editar Grupo' : 'Adicionar Novo Grupo'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -1518,17 +1719,64 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                 placeholder="Ex: Sprint 1, Backlog..."
               />
             </div>
+            <div>
+              <Label htmlFor="groupColor">Cor do Grupo</Label>
+              <div className="flex items-center gap-3">
+                <input
+                  id="groupColor"
+                  type="color"
+                  value={newGroupColor}
+                  onChange={(e) => setNewGroupColor(e.target.value)}
+                  className="h-8 w-12 p-0 border rounded"
+                />
+                <Input
+                  type="text"
+                  value={newGroupColor}
+                  onChange={(e) => setNewGroupColor(e.target.value)}
+                  className="w-36"
+                />
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsAddGroupModalOpen(false)}>
               Cancelar
             </Button>
             <Button onClick={handleAddGroup}>
-              Criar Grupo
+              {editingGroupId ? 'Salvar' : 'Criar Grupo'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+        {/* Modal justificativa de bloqueio */}
+        <Dialog open={isBlockModalOpen} onOpenChange={setIsBlockModalOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Justificar Bloqueio</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="blockReason">Motivo do Bloqueio</Label>
+                <Textarea
+                  id="blockReason"
+                  value={blockReason}
+                  onChange={(e) => setBlockReason(e.target.value)}
+                  placeholder="Descreva o motivo pelo qual essa tarefa está bloqueada"
+                  rows={5}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setIsBlockModalOpen(false); setTargetTaskIdForBlock(null); setBlockReason(''); }}>
+                Cancelar
+              </Button>
+              <Button onClick={confirmBlockTask} disabled={!blockReason.trim()}>
+                Confirmar Bloqueio
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
       {/* Modal Tarefa/Subtarefa */}
       <Dialog open={isTaskModalOpen} onOpenChange={setIsTaskModalOpen}>
@@ -1568,6 +1816,7 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                     <SelectItem value="todo">Para Fazer</SelectItem>
                     <SelectItem value="doing">Fazendo</SelectItem>
                     <SelectItem value="done">Concluído</SelectItem>
+                    <SelectItem value="blocked">Bloqueado</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -1589,6 +1838,18 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
                 </Select>
               </div>
             </div>
+            {taskForm.status === 'blocked' && (
+              <div>
+                <Label htmlFor="taskBlockedReason">Justificativa do Bloqueio</Label>
+                <Textarea
+                  id="taskBlockedReason"
+                  value={taskForm.blockedReason || ''}
+                  onChange={(e) => setTaskForm(prev => ({ ...prev, blockedReason: e.target.value }))}
+                  placeholder="Descreva o motivo pelo qual essa tarefa está bloqueada"
+                  rows={4}
+                />
+              </div>
+            )}
             
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -1660,13 +1921,34 @@ export const MondayTaskManager: React.FC<MondayTaskManagerProps> = ({
               />
             </div>
           </div>
-          <DialogFooter>
+            <DialogFooter>
             <Button variant="outline" onClick={() => setIsTaskModalOpen(false)}>
               Cancelar
             </Button>
-            <Button onClick={handleSaveTask}>
+            <Button onClick={handleSaveTask} disabled={taskForm.status === 'blocked' && !(taskForm.blockedReason && taskForm.blockedReason.trim())}>
               {editingTask ? 'Salvar' : (isCreatingSubtask ? 'Criar Subtarefa' : 'Criar Tarefa')}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal para visualizar justificativa de bloqueio */}
+      <Dialog open={isViewBlockModalOpen} onOpenChange={setIsViewBlockModalOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Justificativa do Bloqueio</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="text-sm text-muted-foreground">Motivo</Label>
+              <div className="p-3 bg-gray-50 rounded border text-sm">
+                {viewBlockReason || 'Nenhuma justificativa registrada.'}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsViewBlockModalOpen(false)}>Fechar</Button>
+            <Button className="text-destructive" onClick={() => viewingTaskId && handleUnblockTask(viewingTaskId)}>Desbloquear</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
